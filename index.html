@@ -210,7 +210,8 @@ mark.hl{background:color-mix(in srgb,var(--gold) 45%,transparent);color:inherit;
 @media(max-width:900px){.pr{grid-template-columns:minmax(0,1fr)}.pstat{position:static;order:-1;display:flex;gap:12px;align-items:center;padding:10px}.pstat .bar,.pstat .ref{display:none}.pstat .sscore.big{flex-direction:row;gap:8px;min-width:0;padding:8px 14px}.pstat .sscore.big b{font-size:30px}.pstat .sscore small{display:none}.pstat .kpi{padding:0;background:none}.pstat .kpi b{font-size:26px}.gcard{grid-template-columns:minmax(0,1fr)}.gcard .sscore{aspect-ratio:auto;flex-direction:row;gap:10px;justify-content:flex-start}}
 @media(max-width:600px){.opts.two{grid-template-columns:repeat(2,minmax(0,1fr))}.gs{font-size:18px}}
 
-.hd nav{order:2}.hct{order:3;margin-left:6px}
+.hd nav{order:2}.hct{order:3;margin-left:6px}.hlo{order:3;text-decoration:none}
+@media(max-width:600px){.hlo{order:2;padding:6px 10px;font-size:14px}}
 .tband{background:#1e2a6e;color:#fff}
 .tnote{border-radius:12px;padding:12px 14px;margin:12px 0;background:color-mix(in srgb,var(--gold) 18%,var(--bg));color:var(--ink);font-weight:600;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .tnote.ok{background:color-mix(in srgb,var(--ok) 15%,var(--bg))}
@@ -324,6 +325,7 @@ output.big{font:800 30px "Baloo 2",sans-serif;min-width:2ch}
   <a class="brand" href="#home"><img src="logo-320.png" alt="International Education Egypt logo"><span><b>English Mastery</b><small>International Education Egypt · Grade 6</small></span></a>
   <nav id="nav"><a href="#reading" data-r="reading">Reading</a><a href="#readskills" data-r="readskills">Reading Skills</a><a href="#grammar" data-r="grammar">Grammar</a><a href="#writing" data-r="writing">Writing</a><a href="#spelling" data-r="spelling">Spelling</a><a href="#progress" data-r="progress">Progress</a></nav>
   <a class="btn gold sm hct" href="#test-create" data-r="test">Create a Test</a>
+  <a class="btn ghost sm hlo" href="/auth/logout" style="text-decoration:none">Logout</a>
 </div></header>
 <main id="view"></main>
 <footer class="band"><div class="wrap"><img src="logo-320.png" alt="International Education Egypt logo"><span>English Mastery · International Education Egypt. Lesson content is drawn from the teacher's supplied materials; the full story is in the student textbook. Progress is saved in this browser.</span></div></footer>
