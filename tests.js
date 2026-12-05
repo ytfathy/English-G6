@@ -115,8 +115,8 @@ function autoTitle(c) {
   const names = c.lessons.map(l => B.lessons[l].name);
   return `${subs.length > 1 ? "Mixed" : subjNames(subs)[0] || "English"} test: ${names.length === 1 ? names[0] : names.length + " lessons"}`;
 }
-function generate(c) {
-  const B = bank(); const P = pool(c);
+function generate(c, only) {
+  const B = bank(); const P = only || pool(c);
   const by = {}; c.lessons.forEach(l => by[l] = shuffle(P.filter(q => q.lesson === l)));
   const pick = []; let k = 0; const ls = c.lessons.filter(l => by[l].length);
   while (pick.length < Math.min(c.n, P.length) && ls.length && k < 5000) { const l = ls[k % ls.length]; if (by[l].length) pick.push(by[l].pop()); k++; }
@@ -125,6 +125,14 @@ function generate(c) {
   const subs = [...new Set(lessons.map(subjOf))];
   const units = [...new Set(lessons.map(l => B.lessons[l].unit))].map(u => B.subjects.flatMap(S => S.units).find(x => x.id === u).name);
   return { id: "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), title: c.title || autoTitle(c), subject: subs.length === 1 ? subs[0] : "mixed", subjects: subs, subjectName: subjNames(subs).join(" + "), unit: units.join(", "), lessons, items, answers: {}, flags: {}, i: 0, start: null, submitted: false };
+}
+
+const wrongOf = A => A.answers.filter(a => !a.ok && !a.pending);
+// A new test made only of the questions answered wrong (or left empty) in attempt A.
+function retryTest(A) {
+  const B = bank(); const qs = wrongOf(A).map(a => B.qs.find(q => q.id === a.qid)).filter(Boolean);
+  const c = { subjects: attSubjects(A), unit: "all", lessons: [...new Set(qs.map(q => q.lesson))], diff: "mixed", types: Object.keys(TYPES), n: qs.length, title: "Retry: " + A.title.replace(/^Retry: /, "") };
+  return generate(c, qs);
 }
 
 /* ---------- views ---------- */
@@ -204,6 +212,7 @@ function resultView(A) {
     ${R && R.id === A.id && R.savedTo ? `<div class="tnote ${R.savedTo === "db" ? "ok" : ""}">${R.savedTo === "db" ? "Saved to your progress record." : esc(Store.note)}</div>` : ""}
     ${selfMark(A)}
     <div class="score"><span class="big">${A.pct}%</span><div><b style="font:700 22px 'Baloo 2'">${A.got} of ${A.max} marks</b><br>${A.correct} correct · ${A.incorrect} incorrect${A.pending ? ` · ${A.pending} short answer${A.pending > 1 ? "s" : ""} still to check` : ""}</div></div>
+    ${wrongOf(A).length ? `<div class="row" style="margin:0 0 16px"><button class="btn gold" data-retry="${esc(A.id)}">Retry wrong questions (${wrongOf(A).length})</button></div>` : ""}
     <div class="grid2"><div><h2 style="margin-bottom:10px">Answers and explanations</h2>${items}</div>
     <div><div class="panel"><h3 style="margin-bottom:10px">By lesson</h3>${Object.entries(A.lessonScores).map(([l, v]) => { const p = Math.round(v[0] / v[1] * 100); return lessonBar(B.lessons[l] ? B.lessons[l].name : l, p); }).join("")}</div>
     <div class="panel" style="margin-top:14px"><h3 style="margin-bottom:8px">Needs improvement</h3>${weak.length ? weak.map(([l, p]) => `<div class="row" style="justify-content:space-between;margin-bottom:8px"><span>${esc(B.lessons[l].name)} (${p}%)</span><button class="btn sm" data-prac="${l}">Practice this lesson</button></div>`).join("") : "<p>No weak lessons in this test. Well done!</p>"}</div>
@@ -357,6 +366,7 @@ document.addEventListener("click", e => {
   if (b.id === "tsub-no") { $("#tmodal").innerHTML = ""; return; }
   if (b.id === "tsub-yes") { b.disabled = true; b.textContent = "Saving…"; return submit(); }
   if (b.dataset.prac) { const l = b.dataset.prac, L = bank().lessons[l]; CFG = { subjects: [L.subject], unit: L.unit, lessons: [l], diff: "mixed", types: Object.keys(TYPES), n: 10, title: `Practice: ${L.name}` }; CFG.n = Math.min(10, pool(CFG).length); T = generate(CFG); location.hash = "test-ready"; return; }
+  if (b.dataset.retry) { const A = [R && R.a, REV && REV.a].find(x => x && x.id === b.dataset.retry); if (A) { T = retryTest(A); location.hash = "test-ready"; } return; }
   if (b.dataset.rev) return openReview(b.dataset.rev);
   if (b.id === "mk-save") { const h = (location.hash || "").slice(1); return saveMarks(h.startsWith("review-") ? REV.a : R.a); }
 });
