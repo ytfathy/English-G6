@@ -306,16 +306,18 @@ let MT = null;
 function mastery() {
   if (MT && MT.id === L.id && !MT.done) return masteryForm();
   return `<div class="grid2"><div><h2>Mastery test</h2><p style="color:var(--mut)">A fresh mixed test every time: multiple choice, true/false and vocabulary, spread evenly across all parts of the lesson. Score 85% or more to master the lesson.</p>
-  <div class="panel" style="max-width:520px"><label for="mtn"><b>Number of questions</b></label><select id="mtn"><option value="12">12 questions</option><option value="20" selected>20 questions</option><option value="30">30 questions</option></select>
+  <div class="panel" style="max-width:520px"><label for="mtf"><b>Test on</b></label><select id="mtf"><option value="all">Whole story</option><option value="vocab">Vocabulary only</option></select>
+  <label for="mtn" style="display:block;margin-top:12px"><b>Number of questions</b></label><select id="mtn"><option value="12">12 questions</option><option value="20" selected>20 questions</option><option value="30">30 questions</option></select>
   <label for="mtt" style="display:block;margin-top:12px"><b>Time limit</b></label><select id="mtt"><option value="0">No timer</option><option value="10">10 minutes</option><option value="15" selected>15 minutes</option><option value="20">20 minutes</option></select>
   <button class="btn" id="mtgo" style="margin-top:16px">Start test</button></div></div>
   <div>${MT && MT.id === L.id && MT.done ? MT.result : `<div class="panel"><h3>Best score</h3><p style="font:800 48px/1 'Baloo 2';margin:8px 0">${S.mastery === null ? "–" : S.mastery + "%"}</p><p style="color:var(--mut)">${S.masteryN} attempt${S.masteryN === 1 ? "" : "s"}</p></div>`}</div></div>`;
 }
-function startMastery(n, mins) {
+function startMastery(n, mins, vocabOnly) {
   const pools = {}; Object.keys(L.tags).forEach(k => pools[k] = []);
   buildMCQ(L.mcq).forEach(m => pools[m.tag].push({ t: "mc", ...m }));
   L.tf.forEach(t => pools[t[4]].push({ t: "tf", q: t[0], o: ["True", "False"], a: t[1] ? 0 : 1, ex: t[2], tag: t[4] }));
   L.vocab.forEach(v => { const opts = shuffle([v.w, ...shuffle(L.vocab.filter(x => x !== v)).slice(0, 3).map(x => x.w)]); pools.vocab.push({ t: "mc", q: `Which word means: "${v.simple}"`, o: opts, a: opts.indexOf(v.w), ex: `${v.w}: ${v.d}`, tag: "vocab" }); });
+  if (vocabOnly) Object.keys(pools).forEach(k => { if (k !== "vocab") pools[k] = []; });
   const order = Object.keys(pools); order.forEach(k => pools[k] = shuffle(pools[k]));
   const total = order.reduce((a, k) => a + pools[k].length, 0); n = Math.min(n, total);
   const items = []; let k = 0;
@@ -570,7 +572,7 @@ document.addEventListener("click", e => {
   if (b.id === "qre") { QZ = null; return render(); }
   if (b.matches("[data-chk]")) return checkWriting(+b.dataset.chk);
   if (b.matches("[data-model]")) { const m = $("#wm" + b.dataset.model); m.hidden = !m.hidden; b.textContent = m.hidden ? "Model answer" : "Hide model answer"; return; }
-  if (b.id === "mtgo") return startMastery(+$("#mtn").value, +$("#mtt").value);
+  if (b.id === "mtgo") return startMastery(+$("#mtn").value, +$("#mtt").value, $("#mtf").value === "vocab");
   if (b.matches("[data-mt]")) { const i = +b.dataset.mt; MT.pick[i] = +b.dataset.k; b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("pick", x === b)); $("#mtleft").textContent = `${MT.items.length - Object.keys(MT.pick).length} unanswered`; return; }
   if (b.id === "mtsub") { const left = MT.items.length - Object.keys(MT.pick).length; if (left && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = `Submit with ${left} unanswered?`; return; } return submitMastery(); }
   if (b.id === "reset") { $("#resetc").innerHTML = `<div class="fb no" style="margin-top:10px">This clears all scores, words and drafts for every lesson. <button class="btn sm" id="reset2" style="margin-left:6px">Yes, reset</button></div>`; return; }

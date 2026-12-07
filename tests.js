@@ -24,11 +24,12 @@ function buildBank() {
   (window.LESSONS || []).forEach(L => {
     const lid = reg("reading", "reading-u1", L.id, L.shortTitle || L.title, "reading", `#${L.id}-learn`);
     rd.units[0].lessons.push(lid);
-    L.mcq.forEach((m, i) => add({ id: `${lid}:m${i}`, lesson: lid, type: "mc", diff: LV[m[6]] || "medium", prompt: m[0], options: m[1], answer: m[2], ex: m[3] }));
-    L.tf.forEach((t, i) => add({ id: `${lid}:t${i}`, lesson: lid, type: "tf", diff: "easy", prompt: t[0], options: ["True", "False"], answer: t[1] ? 0 : 1, ex: t[2] }));
+    L.mcq.forEach((m, i) => add({ id: `${lid}:m${i}`, lesson: lid, type: "mc", diff: LV[m[6]] || "medium", prompt: m[0], options: m[1], answer: m[2], ex: m[3], vocab: m[5] === "vocab" }));
+    L.tf.forEach((t, i) => add({ id: `${lid}:t${i}`, lesson: lid, type: "tf", diff: "easy", prompt: t[0], options: ["True", "False"], answer: t[1] ? 0 : 1, ex: t[2], vocab: t[4] === "vocab" }));
     (L.fill || []).forEach((f, i) => add({ id: `${lid}:f${i}`, lesson: lid, type: "fill", diff: "medium", prompt: "Fill in the blank.", pre: f[0], post: f[1], accept: f[2], ex: `Answer: ${f[2][0]}.` }));
-    if (L.bank) L.bank.items.forEach((b, i) => add({ id: `${lid}:b${i}`, lesson: lid, type: "fill", diff: "easy", prompt: "Complete the sentence with a word from the box.", pre: b[0], post: b[1], accept: [b[2]], bank: L.bank.words, ex: `Answer: ${b[2]}.` }));
-    const v = L.vocab; for (let i = 0; i < v.length; i += 4) { let g = v.slice(i, i + 4); if (g.length < 3) g = g.concat(v.slice(0, 4 - g.length)); add({ id: `${lid}:v${i}`, lesson: lid, type: "match", diff: "medium", prompt: "Match each word with its meaning.", pairs: g.map(x => [x.w, x.simple]), ex: g.map(x => `${x.w}: ${x.simple}`).join(" · ") }); }
+    if (L.bank) L.bank.items.forEach((b, i) => add({ id: `${lid}:b${i}`, lesson: lid, type: "fill", diff: "easy", prompt: "Complete the sentence with a word from the box.", pre: b[0], post: b[1], accept: [b[2]], bank: L.bank.words, ex: `Answer: ${b[2]}.`, vocab: true }));
+    const v = L.vocab; for (let i = 0; i < v.length; i += 4) { let g = v.slice(i, i + 4); if (g.length < 3) g = g.concat(v.slice(0, 4 - g.length)); add({ id: `${lid}:v${i}`, lesson: lid, type: "match", diff: "medium", prompt: "Match each word with its meaning.", pairs: g.map(x => [x.w, x.simple]), ex: g.map(x => `${x.w}: ${x.simple}`).join(" · "), vocab: true }); }
+    if (v.length >= 4) v.forEach((x, i) => add({ id: `${lid}:w${i}`, lesson: lid, type: "mc", diff: "easy", prompt: `Which word means: "${x.simple}"?`, options: [x.w, ...shuffle(v.filter(y => y !== x)).slice(0, 3).map(y => y.w)], answer: 0, ex: `${x.w}: ${x.d}`, vocab: true }));
     L.short.forEach((s, i) => add({ id: `${lid}:s${i}`, lesson: lid, type: "short", diff: "medium", prompt: s[0], model: s[1], ex: s[1] }));
   });
   subjects.push(rd);
@@ -98,8 +99,10 @@ function totals(answers) {
 let CFG = null, T = null, R = null;
 function defaultCfg(subject) {
   const B = bank(); const S = B.subjects.find(s => s.id === subject) || B.subjects[0];
-  return { subjects: [S.id], unit: "all", lessons: S.units.flatMap(u => u.lessons), diff: "mixed", types: Object.keys(TYPES), n: 10, title: "" };
+  return { subjects: [S.id], unit: "all", lessons: S.units.flatMap(u => u.lessons), diff: "mixed", types: Object.keys(TYPES), n: 10, title: "", focus: "all" };
 }
+// focus "vocab": Reading lessons give only their vocabulary questions; other subjects are unchanged.
+const inFocus = (c, q) => c.focus !== "vocab" || q.vocab || subjOf(q.lesson) !== "reading";
 const subjOf = l => (bank().lessons[l] || {}).subject;
 const shownUnits = c => bank().subjects.filter(S => c.subjects.includes(S.id)).flatMap(S => S.units.map(u => ({ ...u, S })));
 const unitLessons = c => shownUnits(c).filter(u => c.unit === "all" || u.id === c.unit).flatMap(u => u.lessons);
@@ -108,12 +111,12 @@ function attSubjects(a) { return a.subjects || [...new Set((a.lessons || Object.
 function subjPct(a, sid) { let g = 0, m = 0; Object.entries(a.lessonScores || {}).forEach(([l, v]) => { if (subjOf(l) === sid) { g += v[0]; m += v[1]; } }); return m ? Math.round(g / m * 100) : null; }
 function pool(c) {
   const B = bank();
-  return B.qs.filter(q => c.lessons.includes(q.lesson) && c.types.includes(q.type) && (c.diff === "mixed" || q.diff === c.diff));
+  return B.qs.filter(q => c.lessons.includes(q.lesson) && c.types.includes(q.type) && (c.diff === "mixed" || q.diff === c.diff) && inFocus(c, q));
 }
 function autoTitle(c) {
   const B = bank(); const subs = [...new Set(c.lessons.map(subjOf))];
   const names = c.lessons.map(l => B.lessons[l].name);
-  return `${subs.length > 1 ? "Mixed" : subjNames(subs)[0] || "English"} test: ${names.length === 1 ? names[0] : names.length + " lessons"}`;
+  return `${subs.length > 1 ? "Mixed" : subjNames(subs)[0] || "English"}${c.focus === "vocab" && subs.includes("reading") ? " vocabulary" : ""} test: ${names.length === 1 ? names[0] : names.length + " lessons"}`;
 }
 function generate(c, only) {
   const B = bank(); const P = only || pool(c);
@@ -144,11 +147,12 @@ function createView() {
   const allUnits = shownUnits(CFG); const units = allUnits.filter(u => CFG.unit === "all" || u.id === CFG.unit);
   const multi = CFG.subjects.length > 1;
   const avail = pool(CFG).length; CFG.n = Math.max(1, Math.min(CFG.n, avail || 1));
-  const typeCount = t => B.qs.filter(q => CFG.lessons.includes(q.lesson) && q.type === t && (CFG.diff === "mixed" || q.diff === CFG.diff)).length;
+  const typeCount = t => B.qs.filter(q => CFG.lessons.includes(q.lesson) && q.type === t && (CFG.diff === "mixed" || q.diff === CFG.diff) && inFocus(CFG, q)).length;
   return `<section class="band tband"><div class="wrap"><h1>Create a Test</h1><p class="lead" style="color:#e9ecff">Choose the lessons and question types. The test uses only questions from the lessons you pick.</p>${syncBanner()}</div></section>
   <section class="band"><div class="wrap tcreate">
     ${T && !T.submitted && T.start ? `<div class="tnote warn">You have an unfinished test: <b>${esc(T.title)}</b>. <a class="btn sm" href="#test-run">Resume it</a></div>` : ""}
-    <div class="tstep"><span class="sn">1</span><div><div class="row" style="justify-content:space-between"><b>Subjects</b><span class="row"><button class="btn ghost sm" id="tc-sall">All subjects</button></span></div><p class="ref" style="white-space:normal;margin:2px 0 0">Choose one subject, or several to make a mixed test.</p><div class="chips">${B.subjects.map(s => `<label class="chip ${CFG.subjects.includes(s.id) ? "on" : ""}"><input type="checkbox" data-ts="${s.id}" ${CFG.subjects.includes(s.id) ? "checked" : ""}>${esc(s.name)}</label>`).join("")}</div></div></div>
+    <div class="tstep"><span class="sn">1</span><div><div class="row" style="justify-content:space-between"><b>Subjects</b><span class="row"><button class="btn ghost sm" id="tc-sall">All subjects</button></span></div><p class="ref" style="white-space:normal;margin:2px 0 0">Choose one subject, or several to make a mixed test.</p><div class="chips">${B.subjects.map(s => `<label class="chip ${CFG.subjects.includes(s.id) ? "on" : ""}"><input type="checkbox" data-ts="${s.id}" ${CFG.subjects.includes(s.id) ? "checked" : ""}>${esc(s.name)}</label>`).join("")}</div>
+      ${CFG.subjects.includes("reading") ? `<div style="margin-top:12px"><b>Reading stories: test on</b><div class="chips">${[["all", "Whole story"], ["vocab", "Vocabulary only"]].map(([k, v]) => `<button class="chip ${(CFG.focus || "all") === k ? "on" : ""}" data-tf="${k}">${v}</button>`).join("")}</div></div>` : ""}</div></div>
     <div class="tstep"><span class="sn">2</span><div><label for="tc-unit"><b>Unit</b></label><select id="tc-unit" ${allUnits.length ? "" : "disabled"}><option value="all">All units (${allUnits.length})</option>${allUnits.map(u => `<option value="${u.id}" ${u.id === CFG.unit ? "selected" : ""}>${multi ? esc(u.S.name) + ": " : ""}${esc(u.name)}</option>`).join("")}</select></div></div>
     <div class="tstep"><span class="sn">3</span><div><div class="row" style="justify-content:space-between"><b>Lessons</b><span class="row"><button class="btn ghost sm" id="tc-all">Select all</button><button class="btn ghost sm" id="tc-none">Deselect all</button></span></div>
       <div class="tlessons">${units.map(u => `<div class="tunit"><span class="ref">${multi ? `<b>${esc(u.S.name)}</b> · ` : ""}${esc(u.name)}</span>${u.lessons.map(l => `<label class="tchk"><input type="checkbox" data-tl="${l}" ${CFG.lessons.includes(l) ? "checked" : ""}><span>${esc(B.lessons[l].name)}</span><small>${B.lessons[l].count} questions</small></label>`).join("")}</div>`).join("")}</div></div></div>
@@ -355,6 +359,7 @@ document.addEventListener("click", e => {
   if (b.id === "tc-all" || b.id === "tc-none") { CFG.lessons = b.id === "tc-all" ? unitLessons(CFG) : []; return EM().render(); }
   if (b.id === "tc-sall") { CFG.subjects = bank().subjects.map(s => s.id); CFG.unit = "all"; CFG.lessons = unitLessons(CFG); return EM().render(); }
   if (b.dataset.td) { CFG.diff = b.dataset.td; return EM().render(); }
+  if (b.dataset.tf) { CFG.focus = b.dataset.tf; return EM().render(); }
   if (b.id === "tc-go") { CFG.title = ($("#tc-title").value || "").trim(); T = generate(CFG); location.hash = "test-ready"; return; }
   if (b.id === "tr-start") { T.start = Date.now(); location.hash = "test-run"; return; }
   if (b.dataset.ta !== undefined && T && !T.submitted) { T.answers[T.i] = +b.dataset.ta; b.parentElement.querySelectorAll(".opt").forEach(x => x.classList.toggle("pick", x === b)); refreshRun(); return; }
