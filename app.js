@@ -90,7 +90,12 @@ function printSVG() {
   <g fill="#f5b301"><rect x="246" y="222" width="108" height="14" rx="3"/><rect x="254" y="208" width="92" height="14" rx="3" opacity=".9"/><rect x="262" y="194" width="76" height="14" rx="3" opacity=".8"/><rect x="270" y="180" width="60" height="14" rx="3" opacity=".7"/><rect x="280" y="166" width="40" height="14" rx="3" opacity=".6" class="blink"/></g>
   <g fill="#fff" font-family="Baloo 2" font-weight="800"><text x="40" y="120" font-size="26">3D</text><text x="478" y="150" font-size="20" fill="#f5b301">layer</text><text x="478" y="176" font-size="20">by layer</text></g></svg>`;
 }
-const art = (l, anim) => l.art === "lions" ? lionSVG() : l.art === "print" ? printSVG() : tvSVG(anim);
+function boatSVG() {
+  return `<svg viewBox="0 0 600 300" role="img" aria-label="A sailboat crossing the sea"><rect width="600" height="300" fill="#41175f"/><circle cx="480" cy="70" r="34" fill="#f5b301"/>
+  <path d="M0 230q50-18 100 0t100 0 100 0 100 0 100 0 100 0v70H0z" fill="#2a0e3e"/><path d="M0 250q50-14 100 0t100 0 100 0 100 0 100 0 100 0" fill="none" stroke="#f5b301" stroke-width="3" opacity=".5"/>
+  <path d="M190 200h220l-30 34H220z" fill="#b0305f"/><path d="M300 60v140" stroke="#fff" stroke-width="6"/><path d="M306 70l80 120h-80z" fill="#fff"/><path d="M294 90l-70 100h70z" fill="#f5b301"/></svg>`;
+}
+const art = (l, anim) => l.art === "lions" ? lionSVG() : l.art === "print" ? printSVG() : l.art === "boat" ? boatSVG() : tvSVG(anim);
 
 /* views */
 const isOpen = k => k === "reading" || (k === "spelling" && (window.SPELLING || []).length) || (k === "readskills" && (window.READSKILLS || []).length) || (k === "grammar" && (window.GRAMMAR || []).length) || (k === "writing" && (window.WRITING || []).length);

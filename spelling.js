@@ -118,5 +118,54 @@ const plurals = {
   ]
 };
 
-window.SPELLING = [prefixes, plurals];
+/* ---------- 3.1 Commonly confused words (teacher's dictation sentences) ---------- */
+// [word, words it is confused with, meaning, dictation sentence, new practice sentence]
+const W3 = [
+  ["desert", ["dessert"], "a dry, sandy region", "Be careful of snakes and cacti when hiking in the ___.", "Camels can walk for days across the ___ near Siwa."],
+  ["precede", ["proceed"], "to go before", "In the parade, the band will ___ the floats.", "A short speech will ___ the awards ceremony."],
+  ["immigrate", ["emigrate"], "to come into a new country to live", "Some people from Latin America ___ to the United States.", "Many families ___ to Canada to find new jobs."],
+  ["morale", ["moral"], "the spirit or confidence of a group", "Our team needs a victory to improve ___.", "The coach's kind words lifted the team's ___."],
+  ["it's", ["its"], "short for it is", "I can't believe ___ after midnight!", "Hurry up, ___ time to leave for school!"],
+  ["proceed", ["precede"], "to go forward or continue", "Please ___ slowly toward the exit doors.", "After the bell, please ___ to your classrooms."],
+  ["dessert", ["desert"], "a sweet food eaten after a meal", "I made vanilla pudding for ___.", "We ate kunafa for ___ after the Eid dinner."],
+  ["conscience", ["conscious"], "the inner sense of right and wrong", "Lily admitted to breaking the lamp in order to clear her ___.", "Nada's ___ told her to return the lost wallet."],
+  ["there", ["their", "they're"], "in or at that place", "Put your muddy shoes over ___.", "Put the books over ___ on the shelf."],
+  ["emigrate", ["immigrate"], "to leave your own country to live in another", "Some people ___ from the United States to another country.", "My uncle decided to ___ from Egypt to Australia."],
+  ["conscious", ["conscience"], "awake and aware", "The person who fainted is now ___.", "After the fall, the player was still ___ and talking."],
+  ["they're", ["their", "there"], "short for they are", "I like my teachers because ___ fair.", "The twins said ___ coming to the party."],
+  ["to", ["two", "too"], "toward, or part of a verb (to go)", "Don't forget ___ brush your teeth.", "We walked ___ the market together."],
+  ["their", ["there", "they're"], "belonging to them", "The fans celebrated ___ team's win.", "The students left ___ bags in the hall."],
+  ["affect", ["effect"], "to influence or change (a verb)", "Will the rain ___ our travel plans?", "Lack of sleep can ___ how well you learn."],
+  ["two", ["to", "too"], "the number 2", "May I have ___ slices of pizza?", "Malak bought ___ tickets for the show."],
+  ["moral", ["morale"], "the lesson a story teaches", "A fable is a story that teaches a ___.", "The ___ of the fable is that slow and steady wins the race."],
+  ["its", ["it's"], "belonging to it", "The dog chased ___ tail.", "The cat licked ___ paws after lunch."],
+  ["effect", ["affect"], "a result (a noun)", "Within days, Tonya began to feel the positive ___ of her exercise program.", "The medicine had a good ___ on her cough."],
+  ["too", ["to", "two"], "also, or more than enough", "That package is ___ heavy for me to carry.", "This tea is ___ hot to drink."]
+];
+const CW = "Choose the correct word to complete the sentence.";
+const MW = m => `Which word means “${m}”?`;
+const mw = (w, lv) => { const x = W3.find(y => y[0] === w); return pk(MW(x[2]), null, [w, ...x[1]], 0, `${w}: ${x[2]}. Do not confuse it with ${x[1].join(" or ")}.`, "meaning", lv); };
+const confused = {
+  id: "sp3", code: "3.1", grade: "Grade 6", unit: "Commonly confused words",
+  title: "Commonly confused words",
+  tags: { spell: "Listen and spell", choose: "Choose the right word", meaning: "Word meanings" },
+  learn: {
+    intro: "Some words sound alike or look alike but have different meanings and spellings. Use the meaning of the sentence to choose the right one.",
+    slides: [
+      { t: "Sound-alike words", rules: ["there (that place) · their (belonging to them) · they're (they are)", "to (toward) · two (the number 2) · too (also, or more than enough)", "it's (it is) · its (belonging to it)"],
+        table: { head: ["Test", "Example"], rows: [["Can you say they are? Use they're.", "I like my teachers because they're fair."], ["Can you say it is? Use it's.", "I can't believe it's after midnight!"], ["Does it mean also or too much? Use too.", "That package is too heavy."]] } },
+      { t: "Look-alike words", rules: ["desert (dry land) has one s; dessert (sweet food) has two, like a second helping.", "affect is usually a verb (to change); effect is usually a noun (a result).", "precede means go before (pre- = before); proceed means go forward.", "immigrate means come in (im- = in); emigrate means exit your country (e- = out).", "conscience is your sense of right and wrong; conscious means awake.", "moral is a lesson; morale is a group's spirit."] },
+      { t: "Word list", rules: ["Say each word, learn its meaning, then cover it and spell it."],
+        table: { head: ["Word", "Meaning", "Confused with"], rows: W3.map(w => [w[0], w[2], w[1].join(", ")]) } }
+    ]
+  },
+  qs: [
+    ...W3.map((w, i) => sp(w[0], w[3], `${w[0]}: ${w[2]}.`, "spell", i % 3 === 2 ? "hard" : "medium")),
+    ...W3.map((w, i) => pk(CW, w[4], [w[0], ...w[1]], 0, `${w[0]} means ${w[2]}.`, "choose", w[1].length > 1 || i % 4 === 0 ? "medium" : "easy")),
+    mw("desert", "easy"), mw("dessert", "easy"), mw("precede", "medium"), mw("proceed", "medium"), mw("immigrate", "hard"),
+    mw("emigrate", "hard"), mw("conscience", "medium"), mw("conscious", "medium"), mw("affect", "hard"), mw("it's", "easy")
+  ]
+};
+
+window.SPELLING = [prefixes, plurals, confused];
 })();
