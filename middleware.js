@@ -60,6 +60,7 @@ export default async function middleware(request) {
     return error ? fail(url, error.message, out) : redirect(url, '/', out);
   }
   if (path === '/auth/logout') {
+    out.append('Set-Cookie', serializeCookieHeader('em_profile', '', { path: '/', maxAge: 0 }));
     await supabase.auth.signOut();
     return redirect(url, url.searchParams.has('switch') ? '/auth/login' : '/login', out);
   }
@@ -82,6 +83,10 @@ export default async function middleware(request) {
     if (error) return html(503, messagePage('حدث خطأ مؤقت، حاول مرة أخرى بعد قليل.', 'Temporary error, please try again shortly.', [error.code, error.message].filter(Boolean).join(' — ')), out);
     if (!matchesLicense(rows, email, CODE)) return html(403, notSubscribedPage(email, CODE), out);
     approved.set(key, Date.now() + APPROVED_TTL_MS);
+  }
+  // A local storage namespace only. This cookie never grants access.
+  if (path === '/' || path === '/index.html') {
+    out.append('Set-Cookie', serializeCookieHeader('em_profile', claims.sub, { path: '/', sameSite: 'lax', secure: url.protocol === 'https:' }));
   }
   // Let the browser keep program files and re-check them cheaply (304) instead of re-downloading everything each visit.
   // `private` keeps shared caches out; when auth cookies were just set, Supabase's own no-store headers are already in `out`.

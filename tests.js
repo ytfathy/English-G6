@@ -150,7 +150,7 @@ function createView() {
   const typeCount = t => B.qs.filter(q => CFG.lessons.includes(q.lesson) && q.type === t && (CFG.diff === "mixed" || q.diff === CFG.diff) && inFocus(CFG, q)).length;
   return `<section class="band tband"><div class="wrap"><h1>Create a Test</h1><p class="lead" style="color:#e9ecff">Choose the lessons and question types. The test uses only questions from the lessons you pick.</p>${syncBanner()}</div></section>
   <section class="band"><div class="wrap tcreate">
-    ${T && !T.submitted && T.start ? `<div class="tnote warn">You have an unfinished test: <b>${esc(T.title)}</b>. <a class="btn sm" href="#test-run">Resume it</a></div>` : ""}
+
     <div class="tstep"><span class="sn">1</span><div><div class="row" style="justify-content:space-between"><b>Subjects</b><span class="row"><button class="btn ghost sm" id="tc-sall">All subjects</button></span></div><p class="ref" style="white-space:normal;margin:2px 0 0">Choose one subject, or several to make a mixed test.</p><div class="chips">${B.subjects.map(s => `<label class="chip ${CFG.subjects.includes(s.id) ? "on" : ""}"><input type="checkbox" data-ts="${s.id}" ${CFG.subjects.includes(s.id) ? "checked" : ""}>${esc(s.name)}</label>`).join("")}</div>
       ${CFG.subjects.includes("reading") ? `<div style="margin-top:12px"><b>Reading stories: test on</b><div class="chips">${[["all", "Whole story"], ["vocab", "Vocabulary only"]].map(([k, v]) => `<button class="chip ${(CFG.focus || "all") === k ? "on" : ""}" data-tf="${k}">${v}</button>`).join("")}</div></div>` : ""}</div></div>
     <div class="tstep"><span class="sn">2</span><div><label for="tc-unit"><b>Unit</b></label><select id="tc-unit" ${allUnits.length ? "" : "disabled"}><option value="all">All units (${allUnits.length})</option>${allUnits.map(u => `<option value="${u.id}" ${u.id === CFG.unit ? "selected" : ""}>${multi ? esc(u.S.name) + ": " : ""}${esc(u.name)}</option>`).join("")}</select></div></div>
@@ -164,7 +164,7 @@ function createView() {
   </div></section>`;
 }
 function readyView() {
-  if (!T) return createView();
+  if (!T || T.submitted) return createView();
   const B = bank(); const marks = T.items.reduce((n, it) => n + qMax(it.q), 0); const mins = Math.max(1, Math.round(T.items.reduce((n, it) => n + MINUTES[it.q.type], 0)));
   const byType = {}; T.items.forEach(it => byType[it.q.type] = (byType[it.q.type] || 0) + 1);
   return `<section class="band tband"><div class="wrap"><h1>${esc(T.title)}</h1><p class="lead" style="color:#e9ecff">${esc(T.subjectName)} · ${esc(T.unit)}</p></div></section>
@@ -187,12 +187,17 @@ function qBody(it, i, review) {
   return `<div class="q tq"><div class="qt"><div><span class="ref">${TYPES[q.type]} · ${qMax(q)} mark${qMax(q) > 1 ? "s" : ""}</span><h3 style="margin-top:4px">${i + 1}. ${esc(q.prompt)}</h3></div>${say}</div>${body}</div>`;
 }
 const answered = i => { const a = T.answers[i], q = T.items[i].q; if (a === undefined || a === null || a === "") return false; if (q.type === "match") return a.every(x => x !== null && x !== undefined); return String(a).trim() !== ""; };
+function saveRun() {
+  if (!T || T.submitted || !T.start) return;
+  Drafts.save("test-run-" + T.id, T.title, T, T.items.filter((_, i) => answered(i)).length);
+}
 function runView() {
   if (!T || T.submitted) return createView();
   if (!T.start) T.start = Date.now();
+  saveRun();
   const n = T.items.length, done = T.items.filter((_, i) => answered(i)).length;
   return `<section class="band trun"><div class="wrap">
-    <div class="tbar"><div><b>${esc(T.title)}</b><span class="ref" id="ttime"></span></div><div class="bar" style="flex:1;min-width:120px"><i id="tprog" style="width:${done / n * 100}%"></i></div><span class="ref" id="tdone">${done}/${n} answered</span><button class="btn gold sm" id="tsub">Submit test</button></div>
+    ${Drafts.status("test-run-" + T.id)}<div class="tbar"><div><b>${esc(T.title)}</b><span class="ref" id="ttime"></span></div><div class="bar" style="flex:1;min-width:120px"><i id="tprog" style="width:${done / n * 100}%"></i></div><span class="ref" id="tdone">${done}/${n} answered</span><button class="btn gold sm" id="tsub">Submit test</button></div>
     <div class="tlay"><div id="tq">${qBody(T.items[T.i], T.i)}</div>
       <aside class="tnav"><b>Questions</b><div class="tgrid">${T.items.map((_, i) => `<button class="tn ${i === T.i ? "cur" : ""} ${answered(i) ? "ans" : ""} ${T.flags[i] ? "flag" : ""}" data-tg="${i}" aria-label="Question ${i + 1}${answered(i) ? ", answered" : ", unanswered"}${T.flags[i] ? ", flagged" : ""}">${i + 1}</button>`).join("")}</div>
       <div class="tleg"><span><i class="ans"></i>Answered</span><span><i></i>Unanswered</span><span><i class="flag"></i>Flagged</span></div></aside></div>
@@ -334,8 +339,9 @@ async function submit() {
   const answers = T.items.map((it, i) => { const g = T.answers[i] === undefined ? null : T.answers[i]; const r = gradeItem(it.q, g); return { qid: it.q.id, lesson: it.q.lesson, type: it.q.type, given: g, ...r }; });
   const t = totals(answers);
   const A = { id: T.id, uid: Store.uid || "local", title: T.title, subject: T.subject, subjects: T.subjects, subjectName: T.subjectName, unit: T.unit, units: [...new Set(T.lessons.map(l => B.lessons[l].unit))], lessons: T.lessons, date: new Date().toISOString(), total: answers.length, time: Math.round((Date.now() - T.start) / 1000), answers, ...t };
-  if (Store.attempts.some(x => x.id === A.id)) { T.submitted = true; return; }
+  if (localData().details[A.id]) { T.submitted = true; Drafts.remove("test-run-" + T.id); location.hash = "progress"; return; }
   const where = await saveAttempt(A);
+  if (where === "local") Drafts.remove("test-run-" + A.id);
   T.submitted = true; R = { id: A.id, a: A, savedTo: where };
   location.hash = "test-result";
 }
@@ -345,6 +351,7 @@ function confirmModal() {
   $("#tsub-yes").focus();
 }
 function refreshRun() {
+  saveRun();
   const n = T.items.length, done = T.items.filter((_, i) => answered(i)).length;
   $("#tprog").style.width = done / n * 100 + "%"; $("#tdone").textContent = `${done}/${n} answered`;
   document.querySelectorAll("[data-tg]").forEach(b => { const i = +b.dataset.tg; b.className = `tn ${i === T.i ? "cur" : ""} ${answered(i) ? "ans" : ""} ${T.flags[i] ? "flag" : ""}`; });
@@ -361,7 +368,7 @@ document.addEventListener("click", e => {
   if (b.dataset.td) { CFG.diff = b.dataset.td; return EM().render(); }
   if (b.dataset.tf) { CFG.focus = b.dataset.tf; return EM().render(); }
   if (b.id === "tc-go") { CFG.title = ($("#tc-title").value || "").trim(); T = generate(CFG); location.hash = "test-ready"; return; }
-  if (b.id === "tr-start") { T.start = Date.now(); location.hash = "test-run"; return; }
+  if (b.id === "tr-start") { T.start ||= Date.now(); saveRun(); location.hash = "test-run-" + T.id; return; }
   if (b.dataset.ta !== undefined && T && !T.submitted) { T.answers[T.i] = +b.dataset.ta; b.parentElement.querySelectorAll(".opt").forEach(x => x.classList.toggle("pick", x === b)); refreshRun(); return; }
   if (b.id === "tnext") return go(T.i + 1);
   if (b.id === "tprev") return go(T.i - 1);
@@ -402,14 +409,23 @@ document.addEventListener("input", e => {
   if ((t.id === "tfill" && t.tagName === "INPUT") || t.id === "tshort") { T.answers[T.i] = t.value; refreshRun(); }
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#tmodal .modal")) $("#tmodal").innerHTML = ""; });
-window.addEventListener("beforeunload", e => { if (T && T.start && !T.submitted && Object.keys(T.answers).length) { e.preventDefault(); e.returnValue = ""; } });
+
 
 /* ---------- router hook ---------- */
 window.TESTS = {
   route(h) {
     if (h === "test-create") return { html: createView(), nav: "test" };
     if (h === "test-ready") return { html: readyView(), nav: "test" };
-    if (h === "test-run") return { html: runView(), nav: "test", after: () => { if (T && !T.submitted) startTick(); } };
+    if (/^test-run-[a-z0-9]+$/.test(h) || h === "test-run") {
+      const route = h === "test-run" ? Drafts.list().find(d => d.route.startsWith("test-run-"))?.route : h;
+      if (!route) return { html: createView(), nav: "test" };
+      T = Drafts.read(route)?.state;
+      if (!T || route !== "test-run-" + T.id || localData().details[T.id]) {
+        Drafts.remove(route);
+        return { html: createView(), nav: "test" };
+      }
+      return { html: runView(), nav: "test", after: startTick };
+    }
     if (h === "test-result") return { html: resultView(R && R.a), nav: "test" };
     if (h === "progress") return { html: progressView(), nav: "progress", after: () => { if (Store.ready) drawChart(Store.attempts); } };
     if (h.startsWith("review-")) return { html: reviewView(h.slice(7)), nav: "progress" };

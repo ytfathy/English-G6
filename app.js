@@ -10,7 +10,7 @@ let DB = { lessons: {}, last: null };
 try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d && d.lessons) DB = d; } catch (e) {}
 const st = id => (DB.lessons[id] = Object.assign(blank(), DB.lessons[id] || {}));
 let S = st(L.id);
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) {} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); return true; } catch { return false; } };
 const toast = m => { const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 1800); };
 const log = (tag, ok) => { const o = ok ? S.right : S.wrong; o[tag] = (o[tag] || 0) + 1; };
 const nm = l => l.shortTitle || l.title;
@@ -148,7 +148,8 @@ function soon(k) {
 const TABS = [["learn", "Learn"], ["map", "Story map"], ["vocab", "Vocabulary"], ["practice", "Practice"], ["short", "Short answers"], ["quiz", "Quiz"], ["writing", "Writing"], ["mastery", "Mastery test"]];
 function lesson(tab) {
   S.seen[tab] = 1; DB.last = L.id; save();
-  const body = { learn, map, vocab, practice, short, quiz, writing, mastery }[tab]();
+  const guide = tab === "learn" || tab === "vocab" ? visualGuide(L, ICONS, esc) : "";
+  const body = guide + { learn, map, vocab, practice, short, quiz, writing, mastery }[tab]();
   const idx = LS.indexOf(L);
   return `<section class="band plum" style="padding-bottom:22px"><div class="wrap lhead"><div><a href="#reading" style="color:#e3d3f0;font-weight:700">← Reading · Lesson ${idx + 1}</a><h1 style="margin-top:6px">${esc(L.title)}</h1><p style="margin:4px 0 0;color:#e3d3f0">${esc(L.sub)}${L.author ? " · " + esc(L.author) : ""}</p></div><div class="now" style="margin:0;background:rgba(255,255,255,.1)">${ring(pct(L))}<div><span>Lesson progress</span><b>${esc(status(L)[1])}</b></div></div></div></section>
   <div class="tabs" role="tablist">${TABS.map(t => `<a role="tab" href="#${L.id}-${t[0]}" class="${t[0] === tab ? "on" : ""}" aria-selected="${t[0] === tab}">${S.seen[t[0]] && t[0] !== tab ? "<i></i>" : ""}${L.vocabOnly && t[0] === "map" ? "Word map" : t[1]}</a>`).join("")}</div>
@@ -262,17 +263,38 @@ function short() {
   </div><div><div class="panel"><h2>Think deeper</h2><p style="color:var(--mut)">Critical-thinking questions. Discuss with a partner or write a paragraph.</p><ol style="padding-left:20px">${L.critical.map(c => `<li style="margin-bottom:8px">${esc(c)}</li>`).join("")}</ol><div class="model">${esc(L.criticalGuide)}</div></div></div></div>`;
 }
 let QZ = null;
+function finishDraft(route) {
+  if (save()) Drafts.remove(route);
+  else toast("Result not saved. Check browser storage.");
+}
+function saveQuiz() {
+  Drafts.save(L.id + "-quiz", L.title + " · Quiz", QZ, QZ.i + Number(QZ.ans));
+}
+function saveLessonTest(test, n) {
+  const skill = !!test.g;
+  const route = skill ? "g-" + test.g + "-test" : test.id + "-mastery";
+  const title = skill ? G.title + " · Skill test" : L.title + " · Mastery test";
+  if (n !== undefined) test.last = n;
+  const count = Object.values(test.pick).filter(v => v !== "" && v !== undefined).length;
+  Drafts.save(route, title, test, count);
+}
 function buildMCQ(list) { return list.map(m => { const idx = shuffle([0, 1, 2, 3]); return { q: m[0], o: idx.map(i => m[1][i]), a: idx.indexOf(m[2]), ex: m[3], tag: m[5], lv: m[6] }; }); }
 function quiz() {
-  if (!QZ || QZ.done || QZ.id !== L.id) QZ = { id: L.id, items: buildMCQ(shuffle(L.mcq)), i: 0, score: 0, ans: false, done: false, tags: {} };
-  return `<div class="quiz" id="quizbox">${quizCard()}</div>`;
+  QZ = Drafts.read(L.id + "-quiz")?.state || { id: L.id, items: buildMCQ(shuffle(L.mcq)), i: 0, score: 0, ans: false, done: false, tags: {} };
+  saveQuiz();
+  return Drafts.status(L.id + "-quiz") + `<div class="quiz" id="quizbox">${quizCard()}</div>`;
 }
 const tagBars = tags => Object.entries(tags).map(([t, v]) => `<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><span>${L.tags[t]}</span><b>${v[0]}/${v[1]}</b></div><div class="bar"><i style="width:${v[0] / v[1] * 100}%"></i></div></div>`).join("");
+function showQuizAnswer() {
+  const it = QZ.items[QZ.i], ok = QZ.choice === it.a;
+  document.querySelectorAll("[data-qo]").forEach(x => { x.disabled = true; if (+x.dataset.qo === it.a) x.classList.add("right"); else if (+x.dataset.qo === QZ.choice) x.classList.add("wrong"); }); $("#qfb").innerHTML = `<div class="fb ${ok ? "ok" : "no"}"><b>${ok ? "Correct!" : "Not quite. The answer is " + esc(it.o[it.a]) + "."}</b> ${esc(it.ex)}</div><button class="btn" id="qn" style="margin-top:12px">${QZ.i + 1 < QZ.items.length ? "Next question" : "See results"}</button>`;
+}
 function quizCard() {
   const Q = QZ;
   if (Q.i >= Q.items.length) {
+    document.getElementById("draft-status")?.parentElement.remove();
     Q.done = true; const p = Math.round(Q.score / Q.items.length * 100);
-    if (!Q.saved) { Q.saved = 1; S.quiz = Math.max(S.quiz ?? 0, p); S.quizN++; save(); }
+    if (!Q.saved) { Q.saved = 1; S.quiz = Math.max(S.quiz ?? 0, p); S.quizN++; finishDraft(Q.id + "-quiz"); }
     return `<div class="score"><span class="big">${Q.score}/${Q.items.length}</span><div><b style="font:700 24px 'Baloo 2'">${p}%</b><br>${p >= 85 ? "Excellent work!" : p >= 60 ? "Good effort. Review the parts below." : "Keep going. Reread the story map and try again."}</div></div>
     <h3 style="margin-bottom:8px">By section</h3>${tagBars(Q.tags)}
     <div class="row" style="margin-top:16px"><button class="btn" id="qre">New quiz</button><a class="btn ghost" href="#${L.id}-mastery">Mastery test</a></div>`;
@@ -309,7 +331,8 @@ function checkWriting(i) {
 }
 let MT = null;
 function mastery() {
-  if (MT && MT.id === L.id && !MT.done) return masteryForm();
+  if (!MT?.done || MT.id !== L.id) MT = Drafts.read(L.id + "-mastery")?.state;
+  if (MT && MT.id === L.id && !MT.done) return Drafts.status(L.id + "-mastery") + masteryForm();
   return `<div class="grid2"><div><h2>Mastery test</h2><p style="color:var(--mut)">A fresh mixed test every time: multiple choice, true/false and vocabulary, spread evenly across all parts of the lesson. Score 85% or more to master the lesson.</p>
   <div class="panel" style="max-width:520px"><label for="mtf"><b>Test on</b></label><select id="mtf"><option value="all">Whole story</option><option value="vocab">Vocabulary only</option></select>
   <label for="mtn" style="display:block;margin-top:12px"><b>Number of questions</b></label><select id="mtn"><option value="12">12 questions</option><option value="20" selected>20 questions</option><option value="30">30 questions</option></select>
@@ -328,6 +351,7 @@ function startMastery(n, mins, vocabOnly) {
   const items = []; let k = 0;
   while (items.length < n && k < 1000) { const p = pools[order[k % order.length]]; if (p.length) items.push(p.pop()); k++; }
   MT = { id: L.id, items: shuffle(items), pick: {}, done: false, end: mins ? Date.now() + mins * 60000 : 0 };
+  saveLessonTest(MT);
   render();
 }
 function masteryForm() {
@@ -339,7 +363,7 @@ function submitMastery() {
   let sc = 0; const tags = {}; const rev = [];
   MT.items.forEach((it, i) => { const ok = MT.pick[i] === it.a; if (ok) sc++; log(it.tag, ok); tags[it.tag] = tags[it.tag] || [0, 0]; tags[it.tag][1]++; if (ok) tags[it.tag][0]++; else rev.push(`<div class="q"><b>${esc(it.q)}</b><div class="fb no">Your answer: ${MT.pick[i] === undefined ? "none" : esc(it.o[MT.pick[i]])} · Correct: <b>${esc(it.o[it.a])}</b><br>${esc(it.ex)}</div></div>`); });
   const p = Math.round(sc / MT.items.length * 100);
-  S.mastery = Math.max(S.mastery ?? 0, p); S.masteryN++; save();
+  S.mastery = Math.max(S.mastery ?? 0, p); S.masteryN++; finishDraft(MT.id + "-mastery");
   MT.done = true; clearInterval(MT.h);
   MT.result = `<div class="score"><span class="big">${p}%</span><div><b style="font:700 22px 'Baloo 2'">${sc} of ${MT.items.length} correct</b><br>${p >= 85 ? "Lesson mastered!" : "Review the answers below, then try a new test."}</div></div>
   ${tagBars(tags)}${rev.length ? `<h3 style="margin:18px 0 10px">Review your mistakes</h3>${rev.join("")}` : ""}`;
@@ -396,7 +420,8 @@ function skillCards(list) {
 }
 const GTABS = [["learn", "Learn"], ["practice", "Practice"], ["test", "Skill test"]];
 function gPage(tab) {
-  const body = { learn: gLearn, practice: gPractice, test: gTest }[tab]();
+  const guide = tab === "learn" ? visualGuide(G, ICONS, esc) : "";
+  const body = guide + { learn: gLearn, practice: gPractice, test: gTest }[tab]();
   return `<div class="${SEC[G.sec].cls}"><section class="band plum" style="padding-bottom:22px"><div class="wrap lhead"><div><a href="#${G.sec}" style="color:#e6efff;font-weight:700">← ${SEC[G.sec].name} · ${esc(G.code)}</a><h1 style="margin-top:6px">${esc(G.title)}</h1><p style="margin:4px 0 0;color:#e6efff">${esc(G.grade)} · ${G.qs.length} questions in ${Object.keys(G.tags).length} topics</p></div><div class="now" style="margin:0;background:rgba(255,255,255,.12)"><div class="sscore sm"><span>SmartScore</span><b>${GS.score}</b></div><div><span>Status</span><b>${gStatus(G)[1]}</b></div></div></div></section>
   <div class="tabs" role="tablist">${GTABS.map(t => `<a role="tab" href="#g-${G.id}-${t[0]}" class="${t[0] === tab ? "on" : ""}" aria-selected="${t[0] === tab}">${t[1]}</a>`).join("")}</div>
   <section class="band"><div class="wrap">${body}</div></section></div>`;
@@ -478,7 +503,8 @@ function gAnswer(k, btn) {
   $("#gnext").focus();
 }
 function gTest() {
-  if (GT && GT.g === G.id && !GT.done) return gTestForm();
+  if (!GT?.done || GT.g !== G.id) GT = Drafts.read("g-" + G.id + "-test")?.state;
+  if (GT && GT.g === G.id && !GT.done) return Drafts.status("g-" + G.id + "-test") + gTestForm();
   return `<div class="grid2"><div><h2>Skill test</h2><p style="color:var(--mut)">A fresh test every time, spread evenly across all ${Object.keys(G.tags).length} topics of ${esc(G.code)}. Score 85% or more to pass.</p>
   <div class="panel" style="max-width:520px"><label for="gtn"><b>Number of questions</b></label><select id="gtn"><option value="10">10 questions</option><option value="20" selected>20 questions</option><option value="${G.qs.length}">All ${G.qs.length} questions</option></select>
   <button class="btn" id="gtgo" style="margin-top:16px">Start test</button></div></div>
@@ -489,10 +515,11 @@ function gStartTest(n) {
   const order = Object.keys(pools); const items = []; let k = 0;
   while (items.length < Math.min(n, G.qs.length) && k < 1000) { const p = pools[order[k % order.length]]; if (p.length) items.push(p.pop()); k++; }
   GT = { g: G.id, items: shuffle(items).map(i => ({ i, ord: G.qs[i].t === "cp" ? [0, 1] : shuffle(G.qs[i].o.map((_, j) => j)) })), pick: {}, done: false };
+  saveLessonTest(GT);
   render();
 }
 function gTestForm() {
-  return `<div class="quiz"><div class="row mbar" style="justify-content:space-between;position:sticky;top:140px;background:var(--bg);padding:8px 0;z-index:5"><b>${esc(G.code)} skill test · ${GT.items.length} questions</b><span class="ref" id="gtleft">${GT.items.length} unanswered</span></div>
+  return `<div class="quiz"><div class="row mbar" style="justify-content:space-between;position:sticky;top:140px;background:var(--bg);padding:8px 0;z-index:5"><b>${esc(G.code)} skill test · ${GT.items.length} questions</b><span class="ref" id="gtleft">${GT.items.length - Object.values(GT.pick).filter(v => v !== "").length} unanswered</span></div>
   ${GT.items.map((it, n) => { const q = G.qs[it.i]; if (q.t === "spell") return `<div class="q"><div class="qt"><span>${n + 1}. ${esc(q.q)}</span>${sayBtn(qSay(q), "Hear the word")}</div><p class="gs">${hl(q.s)}</p>${spInput(`data-gtsp="${n}"`, GT.pick[n])}</div>`; return `<div class="q"><div class="qt"><span>${n + 1}. ${esc(q.q)}</span>${sayBtn(qSay(q), "")}</div>${q.s ? `<p class="gs">${hl(q.s)}</p>` : ""}<div class="opts ${q.t === "cp" ? "two" : ""}">${it.ord.map(k => `<button class="opt ${GT.pick[n] === k ? "pick" : ""}" data-gt="${n}" data-k="${k}">${esc(q.o[k])}</button>`).join("")}</div></div>`; }).join("")}
   <button class="btn" id="gtsub">Submit test</button></div>`;
 }
@@ -500,7 +527,7 @@ function gSubmitTest() {
   let sc = 0; const tags = {}; const rev = [];
   GT.items.forEach((it, n) => { const q = G.qs[it.i]; const ok = q.t === "spell" ? spOk(GT.pick[n], q) : GT.pick[n] === q.a; if (ok) sc++; const o = ok ? GS.right : GS.wrong; o[q.tag] = (o[q.tag] || 0) + 1; tags[q.tag] = tags[q.tag] || [0, 0]; tags[q.tag][1]++; if (ok) tags[q.tag][0]++; else rev.push(`<div class="q"><b>${esc(q.q)}</b>${q.s ? `<p class="gs" style="margin:6px 0">${hl(q.s)}</p>` : ""}<div class="fb no">Your answer: ${GT.pick[n] === undefined || GT.pick[n] === "" ? "none" : esc(q.t === "spell" ? GT.pick[n] : q.o[GT.pick[n]])} · Correct: <b>${esc(q.o[q.a])}</b><br>${esc(q.ex)}</div></div>`); });
   const p = Math.round(sc / GT.items.length * 100);
-  GS.test = Math.max(GS.test ?? 0, p); GS.testN++; save(); GT.done = true;
+  GS.test = Math.max(GS.test ?? 0, p); GS.testN++; GT.done = true; finishDraft("g-" + GT.g + "-test");
   GT.result = `<div class="score"><span class="big">${p}%</span><div><b style="font:700 22px 'Baloo 2'">${sc} of ${GT.items.length} correct</b><br>${p >= 85 ? "Test passed!" : "Review the answers below, then practise more."}</div></div>
   ${Object.entries(tags).map(([t, v]) => `<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><span>${G.tags[t]}</span><b>${v[0]}/${v[1]}</b></div><div class="bar"><i style="width:${v[0] / v[1] * 100}%"></i></div></div>`).join("")}
   ${rev.length ? `<h3 style="margin:18px 0 10px">Review your mistakes</h3>${rev.join("")}` : ""}`;
@@ -514,13 +541,14 @@ document.addEventListener("click", e => {
   if (b.id === "gnext") { newGQ(); GQ.g = G.id; $("#gqbox").innerHTML = gCard(); const p = $(".pstat .ref"); if (p) p.textContent = GS.score >= 90 ? "Challenge zone: answer carefully. Mistakes cost more here." : "Questions get harder as your SmartScore rises."; return; }
   if (b.id === "gagain") { GS.score = 0; GS.recent = []; save(); newGQ(); GQ.g = G.id; return render(); }
   if (b.id === "gtgo") return gStartTest(+$("#gtn").value);
-  if (b.matches("[data-gt]")) { const n = +b.dataset.gt; GT.pick[n] = +b.dataset.k; b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("pick", x === b)); $("#gtleft").textContent = `${GT.items.length - Object.keys(GT.pick).length} unanswered`; return; }
+  if (b.matches("[data-gt]")) { const n = +b.dataset.gt; GT.pick[n] = +b.dataset.k; saveLessonTest(GT, n); b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("pick", x === b)); $("#gtleft").textContent = `${GT.items.length - Object.keys(GT.pick).length} unanswered`; return; }
   if (b.id === "gtsub") { const left = GT.items.length - Object.keys(GT.pick).length; if (left && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = `Submit with ${left} unanswered?`; return; } return gSubmitTest(); }
 });
 
 /* router */
 const RX = new RegExp(`^(${LS.map(l => l.id).join("|")})-(learn|map|vocab|practice|short|quiz|writing|mastery)$`);
 function render() {
+  if (MT?.h) clearInterval(MT.h);
   const h = (location.hash || "#home").slice(1);
   let html, nav = "home", m = h.match(RX), gm = h.match(/^g-(\w+)-(learn|practice|test)$/); if (gm && !GR.find(g => g.id === gm[1])) gm = null;
   if (m) { L = LS.find(l => l.id === m[1]); S = st(L.id); }
@@ -534,7 +562,14 @@ function render() {
   else if (m) { html = lesson(m[2]); nav = "reading"; }
   else html = home();
   if (synth) synth.cancel();
+  if (["home", "progress", "test-create"].includes(h)) html = Drafts.panel(esc) + html;
   $("#view").innerHTML = html;
+  if (m && m[2] === "quiz" && QZ?.ans) showQuizAnswer();
+  const active = gm?.[2] === "test" ? GT : m?.[2] === "mastery" ? MT : null;
+  if (active && !active.done && active.last !== undefined) {
+    const target = document.querySelectorAll(".quiz .q")[active.last];
+    if (target) requestAnimationFrame(() => target.scrollIntoView({block: "center"}));
+  }
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.r === nav));
   if (tr && tr.after) tr.after();
   if (m && m[2] === "vocab") { newMatch(); vqs = shuffle(L.vocab); vqi = 0; vqScore = 0; vqDraw(); }
@@ -551,7 +586,7 @@ function answerTF(i, v, silent) {
 function tick() {
   clearInterval(MT.h);
   const f = () => { const el = $("#timer"); const left = MT.end - Date.now(); if (left <= 0) { clearInterval(MT.h); toast("Time is up"); submitMastery(); return; } if (el) el.textContent = `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")} left`; };
-  f(); MT.h = setInterval(f, 1000);
+  MT.h = setInterval(f, 1000); f();
 }
 const norm = v => v.trim().toLowerCase().replace(/^\$/, "").replace(/^mr\.?\s*/, "").replace(/^(a|an|the)\s+/, "").replace(/\.$/, "");
 document.addEventListener("click", e => {
@@ -572,18 +607,18 @@ document.addEventListener("click", e => {
   if (b.id === "fillchk") { let n = 0; L.fill.forEach((f, i) => { const ok = f[2].includes(norm($("#fill" + i).value || "")); if (ok) n++; $("#fb" + i).innerHTML = ok ? '<b style="color:var(--ok)">✓</b>' : `<b style="color:var(--bad)">✗</b> <span class="ref">${esc(f[2][0].replace(/^\w/, c => c.toUpperCase()))}</span>`; }); S.fill = Math.max(S.fill, n); save(); toast(`${n} of ${L.fill.length} correct`); return; }
   if (b.id === "bankchk") { let n = 0; L.bank.items.forEach((it, i) => { const ok = $("#bk" + i).value === it[2]; if (ok) n++; log("vocab", ok); $("#bkf" + i).innerHTML = ok ? '<b style="color:var(--ok)">✓</b>' : `<b style="color:var(--bad)">✗</b> <span class="ref">${esc(it[2])}</span>`; }); save(); toast(`${n} of ${L.bank.items.length} correct`); return; }
   if (b.matches("[data-self]")) { S.self[b.dataset.self] = +b.dataset.v; save(); b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("ghost", x !== b)); return; }
-  if (b.matches("[data-qo]")) { const it = QZ.items[QZ.i]; if (QZ.ans) return; QZ.ans = true; const k = +b.dataset.qo, ok = k === it.a; if (ok) QZ.score++; QZ.tags[it.tag] = QZ.tags[it.tag] || [0, 0]; QZ.tags[it.tag][1]++; if (ok) QZ.tags[it.tag][0]++; log(it.tag, ok); save(); document.querySelectorAll("[data-qo]").forEach(x => { x.disabled = true; if (+x.dataset.qo === it.a) x.classList.add("right"); else if (x === b) x.classList.add("wrong"); }); $("#qfb").innerHTML = `<div class="fb ${ok ? "ok" : "no"}"><b>${ok ? "Correct!" : "Not quite. The answer is " + esc(it.o[it.a]) + "."}</b> ${esc(it.ex)}</div><button class="btn" id="qn" style="margin-top:12px">${QZ.i + 1 < QZ.items.length ? "Next question" : "See results"}</button>`; $("#qn").focus(); return; }
-  if (b.id === "qn") { QZ.i++; QZ.ans = false; $("#quizbox").innerHTML = quizCard(); return; }
+  if (b.matches("[data-qo]")) { const it = QZ.items[QZ.i]; if (QZ.ans) return; QZ.ans = true; const k = +b.dataset.qo, ok = k === it.a; if (ok) QZ.score++; QZ.tags[it.tag] = QZ.tags[it.tag] || [0, 0]; QZ.tags[it.tag][1]++; if (ok) QZ.tags[it.tag][0]++; log(it.tag, ok); save(); QZ.choice = k; saveQuiz(); showQuizAnswer(); $("#qn").focus(); return; }
+  if (b.id === "qn") { QZ.i++; QZ.ans = false; if (QZ.i < QZ.items.length) saveQuiz(); $("#quizbox").innerHTML = quizCard(); return; }
   if (b.id === "qre") { QZ = null; return render(); }
   if (b.matches("[data-chk]")) return checkWriting(+b.dataset.chk);
   if (b.matches("[data-model]")) { const m = $("#wm" + b.dataset.model); m.hidden = !m.hidden; b.textContent = m.hidden ? "Model answer" : "Hide model answer"; return; }
   if (b.id === "mtgo") return startMastery(+$("#mtn").value, +$("#mtt").value, $("#mtf").value === "vocab");
-  if (b.matches("[data-mt]")) { const i = +b.dataset.mt; MT.pick[i] = +b.dataset.k; b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("pick", x === b)); $("#mtleft").textContent = `${MT.items.length - Object.keys(MT.pick).length} unanswered`; return; }
+  if (b.matches("[data-mt]")) { const i = +b.dataset.mt; MT.pick[i] = +b.dataset.k; saveLessonTest(MT, i); b.parentElement.querySelectorAll("button").forEach(x => x.classList.toggle("pick", x === b)); $("#mtleft").textContent = `${MT.items.length - Object.keys(MT.pick).length} unanswered`; return; }
   if (b.id === "mtsub") { const left = MT.items.length - Object.keys(MT.pick).length; if (left && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = `Submit with ${left} unanswered?`; return; } return submitMastery(); }
-  if (b.id === "reset") { $("#resetc").innerHTML = `<div class="fb no" style="margin-top:10px">This clears all scores, words and drafts for every lesson. <button class="btn sm" id="reset2" style="margin-left:6px">Yes, reset</button></div>`; return; }
-  if (b.id === "reset2") { try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); }
+  if (b.id === "reset") { $("#resetc").innerHTML = `<div class="fb no" style="margin-top:10px">This clears unfinished tests, all scores, words and drafts for every lesson. <button class="btn sm" id="reset2" style="margin-left:6px">Yes, reset</button></div>`; return; }
+  if (b.id === "reset2") { try { localStorage.removeItem(KEY); Drafts.list().forEach(d => Drafts.remove(d.route)); } catch (e) {} location.reload(); }
 });
-document.addEventListener("input", e => { const t = e.target; if (t.dataset.gtsp !== undefined) { GT.pick[+t.dataset.gtsp] = t.value; const el = $("#gtleft"); if (el) el.textContent = `${GT.items.length - Object.values(GT.pick).filter(v => v !== "" && v !== undefined).length} unanswered`; return; } if (t.dataset.wr !== undefined) { S.drafts[t.dataset.wr] = t.value; save(); $("#wc" + t.dataset.wr).textContent = `${wc(t.value)} words · aim for ${L.writing[+t.dataset.wr].min}+`; } });
+document.addEventListener("input", e => { const t = e.target; if (t.dataset.gtsp !== undefined) { GT.pick[+t.dataset.gtsp] = t.value; saveLessonTest(GT, +t.dataset.gtsp); const el = $("#gtleft"); if (el) el.textContent = `${GT.items.length - Object.values(GT.pick).filter(v => v !== "" && v !== undefined).length} unanswered`; return; } if (t.dataset.wr !== undefined) { S.drafts[t.dataset.wr] = t.value; save(); $("#wc" + t.dataset.wr).textContent = `${wc(t.value)} words · aim for ${L.writing[+t.dataset.wr].min}+`; } });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "gsp") { e.preventDefault(); $("#gspchk")?.click(); return; } const c = e.target.closest?.(".card3d"); if (c && (e.key === "Enter" || e.key === " ") && e.target === c) { e.preventDefault(); c.classList.toggle("flip"); } });
 window.EM = { progress, esc, sayBtn, st, status, pct, LS, GR, SEC, toast, shuffle, render: () => render() };
 window.addEventListener("hashchange", () => { render(); window.scrollTo({ top: 0 }); });
