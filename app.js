@@ -113,7 +113,7 @@ function home() {
     <div>
       <h1>Your English lessons, one line at a time</h1>
       <p class="lead">Every section is open: Reading, Reading Skills, Grammar, Writing and Spelling. Learn with infographics, practise with instant feedback, then test yourself.</p>
-      <div class="row" style="margin:-4px 0 20px"><a class="btn gold" href="#test-create">Create a Test</a><a class="btn ghost" href="#progress">My progress</a></div>
+      <div class="row" style="margin:-4px 0 20px"><a class="btn gold" href="#test-create">Create a Test</a><a class="btn" href="#quick">Quick Review</a><a class="btn ghost" href="#progress">My progress</a></div>
       <div class="mods">${MODS.map(m => `<a class="mod ${m[2]} ${isOpen(m[0]) ? "" : "soon"}" href="#${m[0]}"><svg><use href="#${m[3]}"/></svg><h3>${m[1]}</h3><small>${m[4]}</small><span class="tag">${isOpen(m[0]) ? "Open" : "Coming soon"}</span></a>`).join("")}</div>
     </div></div></section>`;
 }
@@ -552,8 +552,9 @@ function render() {
   const h = (location.hash || "#home").slice(1);
   let html, nav = "home", m = h.match(RX), gm = h.match(/^g-(\w+)-(learn|practice|test)$/); if (gm && !GR.find(g => g.id === gm[1])) gm = null;
   if (m) { L = LS.find(l => l.id === m[1]); S = st(L.id); }
-  const tr = window.TESTS && window.TESTS.route(h);
+  const tr = window.TESTS && window.TESTS.route(h), qr = QuickReview.route(h, { LS, GR }, esc);
   if (tr) { html = tr.html; nav = tr.nav; }
+  else if (qr) html = qr;
   else if (h === "reading") { html = reading(); nav = "reading"; }
   else if (h === "progress") { html = `<section class="band"><div class="wrap">${progress()}</div></section>`; nav = "progress"; }
   else if (SEC[h] && SEC[h].list.length) { html = gHome(h); nav = h; }
@@ -572,6 +573,7 @@ function render() {
   }
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.r === nav));
   if (tr && tr.after) tr.after();
+  if (qr) QuickReview.after({ LS, GR }, ICONS);
   if (m && m[2] === "vocab") { newMatch(); vqs = shuffle(L.vocab); vqi = 0; vqScore = 0; vqDraw(); }
   if (m && m[2] === "practice") { ORD = L.order ? L.order.map(x => ["", x]) : L.orderIdx.map(i => L.timeline[i]); ord = shuffle(ORD); drawOrd(); Object.entries(S.tf).forEach(([i, v]) => answerTF(+i, v, true)); }
   if (m && m[2] === "mastery" && MT && MT.id === L.id && !MT.done && MT.end) tick();

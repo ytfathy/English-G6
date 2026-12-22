@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>English Mastery</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Patrick+Hand&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="visual-guides.css">
 <style>
 /* VOICE everyday learning app for Grade 6, warm and confident, clear working parts
@@ -319,6 +319,19 @@ output.big{font:800 30px "Baloo 2",sans-serif;min-width:2ch}
 .igessay p{margin:4px 0 0}
 .igtag{font:700 14px "Baloo 2",sans-serif;color:var(--read)}
 .igsep{border:0;border-top:1px solid var(--line);margin:28px 0}
+/* quick review */
+.qrback{display:inline-flex;align-items:center;min-height:44px;color:inherit;font-weight:700}
+.qrgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:18px;margin-top:14px}
+.qrcard{display:flex;flex-direction:column;gap:4px;color:inherit;text-decoration:none}
+.qrcard small{font-weight:800;margin-top:6px}
+.qrcard b{font:700 19px/1.15 "Baloo 2",sans-serif}
+.qrcard:hover b{text-decoration:underline}
+.qrthumb{display:block;aspect-ratio:4/5;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#f4f4f9}
+.qrthumb img{width:100%;display:block}
+.qrone{max-width:1000px;display:grid;gap:14px}
+.qrfull{min-height:60vh}
+.qrfull img{width:100%;display:block;border-radius:14px;border:1px solid var(--line)}
+@media(max-width:600px){.qrgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.qrcard b{font-size:16px}}
 </style>
 </head>
 <body>
@@ -365,6 +378,8 @@ output.big{font:800 30px "Baloo 2",sans-serif;min-width:2ch}
 <script src="exam-review.js"></script>
 <script src="week6.js"></script>
 <script src="visual-guides.js"></script>
+<script src="cheats.js"></script>
+<script src="quick-review.js"></script>
 <script src="drafts.js"></script>
 <script src="app.js"></script>
 <script src="tests.js"></script>
